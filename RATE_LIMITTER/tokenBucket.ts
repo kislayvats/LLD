@@ -31,8 +31,35 @@ export class TokenBucketRateLimiter implements RateLimiter {
       this.buckets.set(key, bucket);
     }
 
-    // Lazy refil
+    // Lazy refill: add the tokens earned since the last request
+    const elapsedSeconds = (now - bucket.lastRefillMs) / 1000; // time in seconds
+    bucket.tokens = Math.min(
+      this.capacity,
+      bucket.tokens + this.refillPerSecond * elapsedSeconds,
+    );
+    bucket.lastRefillMs = now;
 
-    return false;
+    if (bucket.tokens < 1) return false;
+    bucket.tokens -= 1;
+    return true;
   }
 }
+
+// ------------- Test -------------
+class FakeClock implements Clock {
+  private time = 0;
+  now(): number {
+    return this.time;
+  }
+  advance(ms: number): void {
+    this.time += ms;
+  }
+}
+
+const clock = new FakeClock();
+const limiter = new TokenBucketRateLimiter(3, 1, clock); // burst 3, 1 token/sec
+const hit = () => limiter.allow("asha");
+
+console.log(hit(), hit(), hit(), hit());
+clock.advance(2000);
+console.log(hit(), hit(), hit());
